@@ -4,7 +4,8 @@
 
 > ☰ → 插件商店 → 打开插件商店… → 未安装页 → 管理来源… → 仓库填 `你的账号/仓库名`，子目录填 `plugins`
 
-装好的插件在「已安装」页管理：运行 / 加按钮 / 设置（改参数）/ 详情 / 卸载。
+装好的插件在「已安装」页管理：运行 / 重新安装 / 设置（改参数）/ 详情 / 卸载。
+按钮不在这里加——脚本面板上右键分组标题，才有「从插件商店添加按钮…」。
 主界面 ☰ → 插件商店 的子菜单不再逐个列插件，都在商店里操作。
 
 ## 铁律：一个文件夹一个插件
@@ -62,20 +63,33 @@ plugins/
 
 ## settings（插件参数）
 
-```json
-"settings": {
-  "title": "打招呼设置",
-  "fields": [
-    {"key": "greet", "label": "问候语", "type": "text", "default": "你好"},
-    {"key": "times", "label": "重复次数", "type": "int", "default": 1, "min": 1, "max": 10},
-    {"key": "with_step", "label": "带上 STEP", "type": "bool", "default": true},
-    {"key": "tone", "label": "语气", "type": "choice", "default": "普通",
-     "choices": ["普通", "热情"]}
-  ]
+声明写在**插件源码顶层**的 `SETTINGS` 里（字面量），主程序静态读它来画控件，改完源码在设置页点
+「重新读取」就热加载，不用重启：
+
+```python
+SETTINGS = {
+    "title": "打招呼设置",
+    "fields": [
+        {"key": "greet", "label": "问候语", "type": "text", "default": "你好"},
+        {"key": "times", "label": "重复次数", "type": "int", "default": 1, "min": 1, "max": 10},
+        {"key": "with_step", "label": "带上 STEP", "type": "bool", "default": True},
+        {"key": "tone", "label": "语气", "type": "choice", "default": "普通",
+         "choices": ["普通", "热情"]},
+    ],
 }
 ```
 
 支持的类型：`text` / `password` / `multiline` / `int` / `float` / `bool` / `choice` / `dir` / `file`。
+
+三种形态把声明放哪儿：
+
+| 形态 | 放哪儿 | 说明 |
+| --- | --- | --- |
+| 源码 `__init__.py` | 顶层 `SETTINGS = {...}` | 热加载，改完点「重新读取」立刻生效 |
+| 加密 `__init__.gsp` | 加密时自动写进文件头的明文段 | 调试台「插件加密…」会自动带上 `SETTINGS` |
+| 打包 `main.exe` | `plugin.json` 的 `"settings"` | exe 里没有源码可读 |
+
+优先级：**源码 `SETTINGS` > `plugin.json` 的 `settings`**。
 
 - **源码 / 加密插件**：`ctx.settings.get("greet")`、`ctx.setting("times", 1)`；
 - **打包插件**：读环境变量 `GENESIS_PLUGIN_SETTINGS`（JSON 串），`GENESIS_JOB` / `GENESIS_STEP` 也在里面。
@@ -84,12 +98,15 @@ plugins/
 
 ## 加按钮 / 卸载
 
-「已安装」卡片上点 **加按钮**，选一个标签页 / 分组，插件就变成面板上的一个按钮（`script` 存
-`plugins\插件文件夹`）。按钮的 `type` 是 `plugin`，点下去和商店里的「运行」一样：独立子进程跑，主程序不受影响。
+按钮属于脚本面板：**脚本面板 → 分组标题右键 → 从插件商店添加按钮…**，选一个已装插件就变成面板上的按钮
+（`script` 存 `plugins\插件文件夹`）。按钮的 `type` 是 `plugin`，点下去和商店里的「运行」一样：独立子进程跑，
+主程序不受影响。
 
-- 同一个插件只加一次：再点「加按钮」会提示已经有按钮了，要改名换分组就在主界面右键那个按钮 →「编辑按钮」。
+- 弹窗里可以改按钮名，默认用插件名。
+- 同一个插件只加一次：再加会提示已经在哪个分组；要改名换分组就在面板上右键那个按钮 →「编辑按钮」。
 - 卸载时会先看有没有按钮在用这个插件：有就告诉你几个、在哪个分组，让你选 **一起删按钮** 或 **保留按钮**。
 - 选「保留按钮」的话，插件本体没了但按钮还在，以后重装同名插件按钮直接能用，不用重新加。
+- 卡片上的「重新安装」= 从当前来源拉一份覆盖，改坏源码时用它复位。
 
 ## 本地也能当源
 

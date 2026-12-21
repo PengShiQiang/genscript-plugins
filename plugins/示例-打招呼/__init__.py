@@ -1,9 +1,25 @@
 # -*- coding: utf-8 -*-
 """示例插件：读当前 JOB/STEP 打招呼（插件库模板自带）
 
-参数在「插件商店 → 已安装 → 设置」里改，插件里用 ctx.settings 读，
-默认值写在 plugin.json 的 settings 里。
+参数声明就写在下面这个 SETTINGS 里 —— 主程序是静态读这段字面量（不执行插件代码）
+来画设置页的，所以改完这个字典、回商店点一下「重新读取」，设置页立刻变，不用重启。
+
+插件里用 ctx.settings 读值。打包成 exe 的插件读不到源码，退而在 plugin.json 里写
+同样结构的 "settings"。
 """
+
+SETTINGS = {
+    "title": "打招呼设置",
+    "fields": [
+        {"key": "greet", "label": "问候语", "type": "text", "default": "你好",
+         "placeholder": "随便写一句", "help": "打在日志里的开场白"},
+        {"key": "times", "label": "重复次数", "type": "int", "default": 1,
+         "min": 1, "max": 10, "help": "同一句打几遍"},
+        {"key": "with_step", "label": "带上 STEP", "type": "bool", "default": True},
+        {"key": "tone", "label": "语气", "type": "choice", "default": "普通",
+         "choices": ["普通", "热情"]},
+    ],
+}
 
 
 def run(ctx):

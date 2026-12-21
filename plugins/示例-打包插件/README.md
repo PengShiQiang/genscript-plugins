@@ -33,7 +33,9 @@ python -m PyInstaller --noconfirm --onefile --name main ^
 
 ## 要点
 
-- **一个文件夹只有一种形态**：这个文件夹只放 exe，不要再放 `__init__.py`，否则会被当成源码插件；
+- **一个文件夹只放一种形态**：这个文件夹只有 exe，别同时留 `__init__.py`（真共存就在 `entry` 里写清跑哪个）；
 - `entry` 里写相对路径（`main.exe`、`bin\tool.exe` 都行），不写就按 `__init__.py` → `__init__.gsp` → 目录里唯一的 `.exe` 猜；
 - exe 挂了只影响它自己那个进程，主程序不受影响；
+- **参数声明只能写在 `plugin.json` 的 `settings` 里**（exe 里没有源码可供主程序静态读取），
+  和源码插件一样在商店「设置」里改，exe 从 `GENESIS_PLUGIN_SETTINGS` 读；
 - 想读参数就解析 `GENESIS_PLUGIN_SETTINGS`，别自己写配置文件。
