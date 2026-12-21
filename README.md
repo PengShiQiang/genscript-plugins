@@ -96,6 +96,53 @@ SETTINGS = {
 
 值存在主程序的 `plugins\.settings.json`，重装插件不会清掉。
 
+## actions（设置页里的操作：搬文件、改文件）
+
+有些设置不是一个值能表达的，比如「把导出文件归档」「删掉旧记录」。这类事在同一个 `SETTINGS` 里用
+`actions` 声明，设置页会多出一排按钮，点下去在**插件自己的子进程**里执行，权限跟插件正常跑一样：
+
+```python
+SETTINGS = {
+    "title": "导出设置",
+    "fields": [{"key": "outdir", "label": "导出到", "type": "dir"}],
+    "actions": [
+        {"key": "archive", "label": "归档到 历史/"},
+        {"key": "clean", "label": "清空历史", "danger": True,
+         "confirm": True, "help": "只删 历史/ 里的文件"},
+    ],
+}
+
+
+def on_action(ctx, key, values):        # values = 设置页上当前填的值（不必先保存）
+    import os, shutil
+    base = values.get("outdir") or ctx.dir
+    if key == "archive":
+        dst = os.path.join(base, "历史")
+        os.makedirs(dst, exist_ok=True)
+        n = 0
+        for name in os.listdir(base):
+            p = os.path.join(base, name)
+            if os.path.isfile(p) and name.endswith(".json"):
+                shutil.move(p, os.path.join(dst, name))
+                n += 1
+        return "归档了 %d 个" % n            # 也可以返回 {"ok": True, "msg": "..."}
+    if key == "clean":
+        ...
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `key` | 操作标识，`on_action` 靠它分支（或用 `ACTIONS = {key: fn}` 字典） |
+| `label` | 按钮文字 |
+| `help` | 按钮下的小字 |
+| `confirm` | 默认 `True`（点了先确认），纯写文件的可设 `False` |
+| `danger` | `True` 按钮变红，给删东西用 |
+
+- 读、写、改名、移动、建目录、删文件都能干，`cwd` 就是插件目录；
+- **三种形态都支持**：源码与加密 `.gsp` 走 `--action`（同一个子进程，加密的先内存解密）；
+  exe 形态由 `main.exe` 自己判断 `--action`，声明写在 `plugin.json` 的 `settings.actions`；
+- 输出逐行进设置页那个只读框，抛异常显示 `[ERROR] 操作执行失败: ...`，插件崩了不影响主程序。
+
 ## 加按钮 / 卸载
 
 按钮属于脚本面板：**脚本面板 → 分组标题右键 → 从插件商店添加按钮…**，选一个已装插件就变成面板上的按钮
