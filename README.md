@@ -2,17 +2,44 @@
 
 把本目录当成一个仓库根，推到 GitHub 后，在脚本库里：
 
-> ☰ → 源码插件 → 插件商店… → 管理来源… → 仓库填 `你的账号/仓库名`，子目录填 `plugins`
+> ☰ → 插件商店 → 打开插件商店… → 未安装页 → 管理来源… → 仓库填 `你的账号/仓库名`，子目录填 `plugins`
 
-## 目录约定
+装好的插件在「已安装」页管理：运行 / 加按钮 / 设置（改参数）/ 详情 / 卸载。
+主界面 ☰ → 插件商店 的子菜单不再逐个列插件，都在商店里操作。
+
+## 铁律：一个文件夹一个插件
+
+每个插件一个文件夹。日常是**一种形态**（源码、加密件、exe 三选一），但**三种也可以同时放在一个文件夹里**，
+谁当入口由 `plugin.json` 的 `entry` 决定；没写 `entry` 就按下面顺序取第一个存在的：
 
 ```
-plugins/                  子目录（来源里填的就是这一层）
-    示例-打招呼/           一个文件夹 = 一个插件
-        plugin.json      插件信息（名称/版本/作者/介绍/依赖）
-        __init__.py      入口（必需；没有它商店不会认）
-        README.md        详情页里显示的说明
-        icon.png         图标（可选，40×40 上下最好）
+1. plugin.json 的 entry（写什么跑什么）
+2. __init__.gsp      加密优先于明文：共存时默认跑发布形态
+3. __init__.py       目录源码
+4. 目录里唯一的 .exe
+```
+
+所以「源码 + 加密件」共存时默认跑加密件；想在本地直接跑源码，就在 plugin.json 里写
+`"entry": "__init__.py"`。三种都在、想跑 exe，就写 `"entry": "main.exe"`。卡片上会显示当前实际用的是哪种。
+
+```
+plugins/
+    示例-打招呼/               ① 源码形态
+        plugin.json            entry 不写 = 用 __init__.py
+        __init__.py            入口：def run(ctx)
+        icon.png               卡片图标（128×128，40×40 也够）
+        README.md              详情页里显示的说明
+    示例-加密插件/             ② 加密形态
+        plugin.json            "entry": "__init__.gsp"
+        __init__.gsp           调试台「插件加密…」生成，磁盘上没有明文
+        icon.png
+        README.md
+    示例-打包插件/             ③ 打包形态
+        plugin.json            "entry": "main.exe"
+        main.exe               PyInstaller 打出来的（已经打好，6 MB 左右）
+        src/main.py            打包前的源码，只留档
+        icon.png
+        README.md
     另一个插件/
         …
 ```
@@ -26,9 +53,43 @@ plugins/                  子目录（来源里填的就是这一层）
 | `author` | 否 | 作者 |
 | `description` | 否 | 卡片上那段介绍（90 字以内最好看） |
 | `tags` | 否 | 标签数组，卡片底部显示前 4 个 |
+| `entry` | 否 | 入口文件，相对插件文件夹；`main.exe` / `__init__.gsp` / `bin\tool.exe` 都行 |
+| `icon` | 否 | 不写就自动找 `icon.png` / `icon.jpg` / `icon.ico` / `logo.png` |
 | `requires` | 否 | 依赖包数组，安装后会问要不要顺手装到插件自己的 libs |
 | `homepage` | 否 | 主页链接（详情里显示） |
 | `id` | 否 | 稳定标识，缺省用文件夹名 |
+| `settings` | 否 | 参数声明，商店「设置」里按它自动生成控件 |
+
+## settings（插件参数）
+
+```json
+"settings": {
+  "title": "打招呼设置",
+  "fields": [
+    {"key": "greet", "label": "问候语", "type": "text", "default": "你好"},
+    {"key": "times", "label": "重复次数", "type": "int", "default": 1, "min": 1, "max": 10},
+    {"key": "with_step", "label": "带上 STEP", "type": "bool", "default": true},
+    {"key": "tone", "label": "语气", "type": "choice", "default": "普通",
+     "choices": ["普通", "热情"]}
+  ]
+}
+```
+
+支持的类型：`text` / `password` / `multiline` / `int` / `float` / `bool` / `choice` / `dir` / `file`。
+
+- **源码 / 加密插件**：`ctx.settings.get("greet")`、`ctx.setting("times", 1)`；
+- **打包插件**：读环境变量 `GENESIS_PLUGIN_SETTINGS`（JSON 串），`GENESIS_JOB` / `GENESIS_STEP` 也在里面。
+
+值存在主程序的 `plugins\.settings.json`，重装插件不会清掉。
+
+## 加按钮 / 卸载
+
+「已安装」卡片上点 **加按钮**，选一个标签页 / 分组，插件就变成面板上的一个按钮（`script` 存
+`plugins\插件文件夹`）。按钮的 `type` 是 `plugin`，点下去和商店里的「运行」一样：独立子进程跑，主程序不受影响。
+
+- 同一个插件只加一次：再点「加按钮」会提示已经有按钮了，要改名换分组就在主界面右键那个按钮 →「编辑按钮」。
+- 卸载时会先看有没有按钮在用这个插件：有就告诉你几个、在哪个分组，让你选 **一起删按钮** 或 **保留按钮**。
+- 选「保留按钮」的话，插件本体没了但按钮还在，以后重装同名插件按钮直接能用，不用重新加。
 
 ## 本地也能当源
 

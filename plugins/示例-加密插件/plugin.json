@@ -1,0 +1,17 @@
+{
+  "name": "示例-加密插件",
+  "version": "1.0.0",
+  "author": "脚本库插件库模板",
+  "description": "演示加密形态：入口是 __init__.gsp，磁盘上没有明文 .py，主程序在内存里解密后运行。",
+  "tags": ["示例", "加密"],
+  "requires": [],
+  "homepage": "",
+  "entry": "__init__.gsp",
+  "settings": {
+    "title": "加密示例设置",
+    "fields": [
+      {"key": "note", "label": "备注", "type": "text", "default": "随便写点什么",
+       "help": "加密插件同样能用「设置」里的参数"}
+    ]
+  }
+}

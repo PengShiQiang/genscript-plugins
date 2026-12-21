@@ -1,0 +1,18 @@
+{
+  "name": "示例-打包插件",
+  "version": "1.0.0",
+  "author": "脚本库插件库模板",
+  "description": "演示打包形态：plugin.json 的 entry 指到 main.exe，主程序直接启动这个 exe，并注入 JOB / STEP / 令牌 / 参数。",
+  "tags": ["示例", "exe"],
+  "requires": [],
+  "homepage": "",
+  "entry": "main.exe",
+  "settings": {
+    "title": "打包示例设置",
+    "fields": [
+      {"key": "greet", "label": "问候语", "type": "text", "default": "你好",
+       "help": "exe 从 GENESIS_PLUGIN_SETTINGS 里读到的值"},
+      {"key": "echo_settings", "label": "打印全部参数", "type": "bool", "default": true}
+    ]
+  }
+}
