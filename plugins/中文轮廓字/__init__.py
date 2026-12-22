@@ -290,7 +290,12 @@ class CnTextDialog(QDialog):
     sig_done = pyqtSignal(bool, str)
 
     def __init__(self, ctx, parent=None):
-        super(CnTextDialog, self).__init__(parent or getattr(ctx, "window", None))
+        # 插件跑在独立进程里时，ctx.window 是 RemoteWindow（不是 QWidget），不能直接当 parent
+        if parent is None:
+            parent = getattr(ctx, "window", None)
+        if not isinstance(parent, QWidget):
+            parent = None
+        super(CnTextDialog, self).__init__(parent)
         self.ctx = ctx
         self.result = None
         self._busy = False
