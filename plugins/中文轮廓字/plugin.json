@@ -1,7 +1,7 @@
 {
   "name": "中文轮廓字",
   "id": "cn-outline-text",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "PengShiQiang",
   "description": "给 Genesis 加中文：用系统字体取字形轮廓，曲线打散成折线，再逐段 add_line 画成空心字。可预览、可导出 csh，不依赖汉字库。",
   "tags": ["中文", "轮廓字", "add_line", "注释", "文字"],
