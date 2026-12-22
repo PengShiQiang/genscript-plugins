@@ -22,17 +22,19 @@ import time
 
 from PyQt5.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
-from PyQt5.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFontComboBox,
-                             QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
-                             QMessageBox, QPlainTextEdit, QPushButton,
+from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox,
+                             QFontComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel,
+                             QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
                              QVBoxLayout, QWidget)
 
 try:
     import cn_outline
+    import genesis_point
 except ImportError:                             # 插件目录没在 sys.path 时自己补一下
     import sys as _sys
     _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import cn_outline
+    import genesis_point
 
 
 # ============================================================
@@ -212,10 +214,12 @@ class OutlinePreview(QWidget):
 
         width = res["width"] or 1.0
         height = res["height"] or 1.0
+        minx, miny, maxx, maxy = cn_outline.extent(res["polylines"])
         s = cn_outline.preview_scale(width, height, self.width(), self.height(), 26)
         p.save()
         p.translate(22, self.height() - 22)
         p.scale(s, -s)
+        p.translate(-minx, -miny)               # 文字可能被平移到很远，先拉回视口
         pen = QPen(QColor("#c0392b"), 1.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
         pen.setCosmetic(True)                   # 线宽固定 1.4px，不随放大变粗
         p.setPen(pen)
@@ -241,6 +245,43 @@ def _qss():
         return build_qss("light")
     except Exception:
         return ""
+
+
+class PickHint(QWidget):
+    """取点时浮在最上面的小提示条（不抢焦点，鼠标还能点 Genesis）"""
+
+    def __init__(self, parent=None):
+        super(PickHint, self).__init__(None)
+        self.setWindowFlags(Qt.ToolTip | Qt.FramelessWindowHint |
+                            Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WA_ShowWithoutActivating, True)
+        self.setStyleSheet(
+            "PickHint{background:#1f2733;border-radius:8px;}"
+            "QLabel{color:#f4f6f9;font-size:13px;}"
+            "QLabel#xy{color:#7fd1a6;font-size:12px;}"
+            "QPushButton{background:#33405a;color:#e8ecf3;border:0;border-radius:6px;"
+            "padding:4px 10px;font-size:12px;}"
+            "QPushButton:hover{background:#40506f;}")
+        self.setObjectName("PickHint")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(12, 8, 10, 8)
+        lay.setSpacing(10)
+        self.lbl = QLabel("在 Genesis 里单击取点", self)
+        self.lbl_xy = QLabel("X —  Y —", self)
+        self.lbl_xy.setObjectName("xy")
+        self.btn = QPushButton("取消 (Esc)", self)
+        lay.addWidget(self.lbl)
+        lay.addWidget(self.lbl_xy)
+        lay.addWidget(self.btn)
+
+    def set_xy(self, xy):
+        if xy:
+            self.lbl_xy.setText("X %.3f   Y %.3f" % (xy[0], xy[1]))
+        else:
+            self.lbl_xy.setText("X —  Y —（把鼠标移到 Genesis 视图里）")
+
+    def say(self, text):
+        self.lbl.setText(str(text))
 
 
 class CnTextDialog(QDialog):
@@ -324,6 +365,12 @@ class CnTextDialog(QDialog):
         pos.addWidget(self.sp_y, 1)
         form.addRow("左下角", self._wrap(pos))
 
+        self.cb_anchor = QComboBox(form_host)
+        self.cb_anchor.addItem("点在左下角", "lb")
+        self.cb_anchor.addItem("点在中心", "c")
+        self.cb_anchor.currentIndexChanged.connect(self._kick)
+        form.addRow("取点锚位", self.cb_anchor)
+
         self.sp_angle = self._spin(-360.0, 360.0, 0.0, 15.0, " °")
         form.addRow("旋转", self.sp_angle)
 
@@ -360,6 +407,12 @@ class CnTextDialog(QDialog):
         self.btn_close.setMinimumWidth(84)
         self.btn_close.clicked.connect(self.reject)
         btns.addWidget(self.btn_close)
+        self.btn_pick = QPushButton("点击添加…", self)
+        self.btn_pick.setProperty("btnStyle", "secondary")
+        self.btn_pick.setMinimumWidth(104)
+        self.btn_pick.setToolTip("点一下这个按钮，再去 Genesis 里单击，文字就画在那一点上")
+        self.btn_pick.clicked.connect(self.start_pick)
+        btns.addWidget(self.btn_pick)
         self.btn_go = QPushButton("画进 Genesis", self)
         self.btn_go.setProperty("btnStyle", "primary")
         self.btn_go.setMinimumWidth(130)
@@ -422,17 +475,30 @@ class CnTextDialog(QDialog):
         text = self.ed_text.toPlainText()
         if not text.strip():
             return None
-        return cn_outline.text_to_outlines(
+        res = cn_outline.text_to_outlines(
             text,
             height_mm=self.sp_height.value(),
             font=self.cb_font.currentFont().family(),
             bold=self.chk_bold.isChecked(),
             spacing_pct=self.sp_gap.value(),
             line_spacing=self.sp_line.value(),
-            x_mm=self.sp_x.value(),
-            y_mm=self.sp_y.value(),
+            x_mm=0.0, y_mm=0.0,
             angle_deg=self.sp_angle.value(),
             mirror=self.chk_mirror.isChecked())
+        if not res or not res["polylines"]:
+            return res
+        # 锚位：X/Y 指的是左下角还是中心（旋转后按实际包围盒算，不是旋转前的宽高）
+        minx, miny, maxx, maxy = cn_outline.extent(res["polylines"])
+        if self.cb_anchor.currentData() == "c":
+            dx = self.sp_x.value() - (minx + maxx) / 2.0
+            dy = self.sp_y.value() - (miny + maxy) / 2.0
+        else:
+            dx = self.sp_x.value() - minx
+            dy = self.sp_y.value() - miny
+        if abs(dx) > 1e-9 or abs(dy) > 1e-9:
+            res["polylines"] = [[(round(x + dx, 6), round(y + dy, 6)) for x, y in poly]
+                                for poly in res["polylines"]]
+        return res
 
     def refresh_preview(self):
         try:
@@ -447,6 +513,125 @@ class CnTextDialog(QDialog):
                 "宽 %.2f × 高 %.2f mm，%d 段折线；线段会用符号「%s」画，符号在 Genesis 里必须已存在。"
                 % (res["width"], res["height"], res["segments"],
                    self.ed_symbol.text().strip() or "无（零宽线）"))
+
+    # ------------------------------------------------------------ 取点（点哪画哪）
+    def start_pick(self):
+        """点「点击添加」：窗口先收起来，去 Genesis 里点一下，回来直接画"""
+        if self._busy:
+            return
+        if not self._refresh_status():
+            QMessageBox.warning(self, TITLE, "网关没连上，先在主界面连 Genesis。")
+            return
+        if not self.result or not self.result["polylines"]:
+            QMessageBox.warning(self, TITLE, "没有可画的轮廓，先输入文字。")
+            return
+        ok, why = genesis_point.can_read(getattr(self.ctx, "base_dir", None))
+        if not ok:
+            QMessageBox.warning(self, TITLE, why + "\n\n也可以直接在 X / Y 里填坐标，用「画进 Genesis」。")
+            return
+
+        self._pick_xy = None
+        self._pick_wait_release = True           # 等这一下左键松开，别把点按钮那下算成取点
+        self._pick_started = time.time()
+        self.hide()
+        self.pick_hint = PickHint()
+        self.pick_hint.btn.clicked.connect(self._pick_cancel)
+        self.pick_hint.adjustSize()
+        self._place_hint()
+        self.pick_hint.show()
+
+        self._pick_timer = QTimer(self)
+        self._pick_timer.setInterval(35)
+        self._pick_timer.timeout.connect(self._pick_tick)
+        self._pick_timer.start()
+
+    def _place_hint(self):
+        """提示条放在 Genesis 窗口上方居中；拿不到就放屏幕上方中间"""
+        hint = getattr(self, "pick_hint", None)
+        if hint is None:
+            return
+        hwnd = genesis_point.window_under_cursor()
+        rect = None
+        try:
+            import ctypes
+            from ctypes import wintypes
+            r = wintypes.RECT()
+            if hwnd and genesis_point.USER32.GetWindowRect(wintypes.HWND(hwnd),
+                                                           ctypes.byref(r)):
+                rect = (r.left, r.top, r.right, r.bottom)
+        except Exception:
+            rect = None
+        if rect:
+            x = (rect[0] + rect[2] - hint.width()) // 2
+            y = rect[1] + 14
+        else:
+            screen = self.screen().availableGeometry() if self.screen() else None
+            x = (screen.width() - hint.width()) // 2 if screen else 200
+            y = (screen.top() + 40) if screen else 40
+        hint.move(int(x), int(y))
+
+    def _pick_tick(self):
+        hint = getattr(self, "pick_hint", None)
+        try:
+            if genesis_point.esc_down():
+                self._pick_cancel()
+                return
+            over = genesis_point.cursor_over_genesis()
+            pressed = genesis_point.left_down()
+            if self._pick_wait_release:
+                if not pressed:
+                    self._pick_wait_release = False
+                elif time.time() - self._pick_started > 2.5:
+                    self._pick_wait_release = False
+                return
+            if over:
+                xy = genesis_point.read_xy(getattr(self.ctx, "base_dir", None))
+                if xy:
+                    self._pick_xy = xy
+                    if hint:
+                        hint.set_xy(xy)
+            if pressed and over:
+                xy = genesis_point.read_xy(getattr(self.ctx, "base_dir", None)) or self._pick_xy
+                if xy:
+                    self._pick_done(xy)
+                else:
+                    if hint:
+                        hint.say("这里读不到坐标，换个位置再点")
+        except Exception as exc:
+            self._pick_cancel()
+            self.lbl_status.setText("取点出错：%s" % str(exc)[:120])
+
+    def _stop_pick(self, show=True):
+        timer = getattr(self, "_pick_timer", None)
+        if timer is not None:
+            timer.stop()
+            self._pick_timer = None
+        hint = getattr(self, "pick_hint", None)
+        if hint is not None:
+            hint.hide()
+            hint.deleteLater()
+            self.pick_hint = None
+        if show:
+            self.show()
+            self.raise_()
+            self.activateWindow()
+
+    def closeEvent(self, event):
+        self._stop_pick(show=False)
+        super(CnTextDialog, self).closeEvent(event)
+
+    def _pick_cancel(self):
+        self._stop_pick()
+        self.lbl_status.setText("已取消取点")
+
+    def _pick_done(self, xy):
+        self._stop_pick()
+        self.sp_x.setValue(round(float(xy[0]), 3))
+        self.sp_y.setValue(round(float(xy[1]), 3))
+        self.refresh_preview()
+        self.lbl_status.setText("取到 X %.3f  Y %.3f，正在画…" % (xy[0], xy[1]))
+        self.lbl_status.setStyleSheet("color:#1a7f45;")
+        self.on_generate()
 
     # ------------------------------------------------------------ 生成
     def on_generate(self):
