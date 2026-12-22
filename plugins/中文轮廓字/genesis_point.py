@@ -144,13 +144,17 @@ def _helper_reader(base_dir):
 
 
 def read_xy(base_dir=None):
-    """当前鼠标位置的 Genesis 坐标 (x, y) mm；读不到返回 None"""
+    """当前鼠标位置的 Genesis 坐标 (x, y) mm；读不到返回 None
+
+    取点时要 25~30 次/秒地读，所以这里只走「不弹窗、不拉起进程」的路径：
+    自己 OpenProcess 直接读内存 → 不行再问已经在跑的助手（不会去启动助手）。
+    """
     enh = _enhance_reader()
-    if enh is not None:
+    if enh is not None and getattr(enh, "xy_base", None):
         try:
-            res = enh.read_xy_now() or {}
-            if res.get("ok") and res.get("x") is not None:
-                return (float(res["x"]), float(res["y"]))
+            x, y = enh._read_xy()
+            if x is not None:
+                return (float(x), float(y))
         except Exception:
             pass
     return _helper_reader(base_dir)
