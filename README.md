@@ -46,11 +46,64 @@ plugins/
 | `description` | 否 | 卡片上那段介绍（90 字以内最好看） |
 | `tags` | 否 | 标签数组，卡片底部显示前 4 个 |
 | `entry` | 否 | 入口文件，相对插件文件夹；`main.exe` / `__init__.gsp` / `bin\tool.exe` 都行 |
+| `run` | 否 | 运行方式：`ui`（建窗口）/ `console`（后台跑，进日志）/ `silent`（静默，不刷日志）。源码插件也可以写模块顶层 `RUN = "ui"`，两边都写以 `plugin.json` 为准 |
 | `icon` | 否 | 不写就自动找 `icon.png` / `icon.jpg` / `icon.ico` / `logo.png` |
 | `requires` | 否 | 依赖包数组，安装后会问要不要顺手装到插件自己的 libs |
 | `homepage` | 否 | 主页链接（详情里显示） |
 | `id` | 否 | 稳定标识，缺省用文件夹名 |
 | `settings` | 否 | 参数声明（exe 形态用；源码写 `SETTINGS` 就行） |
+
+## run（运行方式，写插件时就定好）
+
+| 值 | 效果 | 适合 |
+| --- | --- | --- |
+| `ui` | 调用 `build_ui(ctx)` 建界面，窗口关掉进程才退 | 有对话框 / 面板的插件 |
+| `console` | 不建窗口（有 `build_ui` 也跳过），输出进运行日志 | 抓数据、发指令、批量处理 |
+| `silent` | 不建窗口、不刷日志（错误照样显示） | 后台批处理 |
+
+```json
+{ "name": "导出锣带", "entry": "__init__.py", "run": "ui" }
+```
+
+```python
+# 源码插件也可以写在模块顶层
+RUN = "ui"
+```
+
+- 优先级：`plugin.json` 的 `run` → 源码 `RUN` → 都不写按老规矩自动判定（有 `build_ui` 就建窗口）；
+- 加密 `.gsp` 读不到源码，只能写 `plugin.json`；**exe 插件可以写 `plugin.py` 描述文件**（见下节）；
+- 宽松识别：`window`/`gui` = `ui`，`log`/`cli`/`background` = `console`，`quiet`/`batch` = `silent`，中文「窗口/后台/静默」也认；
+- 商店卡片和详情页会显示「运行:窗口」这类标记，启动日志里也会打一行。
+
+骨架（`plugin.json` + `__init__.py` + `README.md`）在脚本库安装目录的 `docs\插件模板\`，复制改名就能开工。
+
+## plugin.py（exe 插件的描述文件）
+
+exe 插件没有源码可读，就在插件文件夹里放一个 `plugin.py`：写描述、参数、运行方式、配置文件。
+主程序只**静态读**它（ast 解析顶层字面量），不 import、不执行。
+
+```python
+# plugins\我的插件\plugin.py
+NAME = "我的插件"
+VERSION = "1.0.0"
+DESCRIPTION = "一句话说明"
+RUN = "ui"                    # ui / console / silent
+CONFIG_FILE = "config.json"   # 保存参数时顺带写这个文件，exe 自己读
+CONFIG = {"outdir": ""}       # 配置文件打底默认值
+SETTINGS = {
+    "title": "我的插件设置",
+    "fields": [
+        {"key": "outdir", "label": "输出目录", "type": "dir", "default": ""},
+        {"key": "merge", "label": "合并多 SET", "type": "bool", "default": True},
+    ],
+}
+```
+
+- `SETTINGS` 的优先级：`plugin.py` → `plugin.json` 的 `settings`（描述文件优先，改完点「重新读取」就生效）；
+- `RUN` 的优先级：`plugin.json` 的 `run` → `plugin.py` 的 `RUN` → 自动；
+- `NAME` / `VERSION` / `DESCRIPTION` 这些只在 `plugin.json` 没写时补上；
+- 声明了 `CONFIG_FILE`，保存参数时会写成 `plugins\<你的文件夹>\config.json`（默认值 + 已存值），装插件时先落一份默认，exe 里 `json.load` 直接读；
+- 骨架在 `docs\插件模板-exe\`（`plugin.py` 带 `read_config()` / `save_config()`，可以直接复制进 exe 工程）。
 
 ## settings（插件参数）
 
@@ -79,12 +132,12 @@ SETTINGS = {
 | --- | --- | --- |
 | 源码 `__init__.py` | 顶层 `SETTINGS = {...}` | 热加载，改完点「重新读取」立刻生效 |
 | 加密 `__init__.gsp` | 加密时自动写进文件头的明文段 | 调试台「插件加密…」会自动带上 `SETTINGS` |
-| 打包 `main.exe` | `plugin.json` 的 `"settings"` | exe 里没有源码可读 |
+| 打包 `main.exe` | 同目录 `plugin.py` 的 `SETTINGS`，或 `plugin.json` 的 `"settings"` | 描述文件优先；主程序只静态读，不执行 |
 
-优先级：**源码 `SETTINGS` > `plugin.json` 的 `settings`**。
+优先级：**源码 `SETTINGS` / 描述文件 `plugin.py` 的 `SETTINGS` > `plugin.json` 的 `settings`**。
 
 - **源码 / 加密插件**：`ctx.settings.get("tol")`、`ctx.setting("merge", True)`；
-- **打包插件**：读环境变量 `GENESIS_PLUGIN_SETTINGS`（JSON 串），`GENESIS_JOB` / `GENESIS_STEP` 也在里面。
+- **打包插件**：读环境变量 `GENESIS_PLUGIN_SETTINGS`（JSON 串），或 `plugin.py` 里声明 `CONFIG_FILE` 后直接读那个配置文件；`GENESIS_JOB` / `GENESIS_STEP` 也在环境变量里。
 
 值存在主程序的 `plugins\.settings.json`，重装插件不会清掉。
 
