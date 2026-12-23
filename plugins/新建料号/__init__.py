@@ -30,6 +30,25 @@ from PyQt5.QtWidgets import (QDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBo
 
 
 # ============================================================
+# 插件清单：商店卡片 / 已装列表 / 版本比对 / 运行方式都读这一份，不需要 plugin.json
+# 必须全是字面量，主程序用 ast 静态读它（不 import、不执行插件代码）
+# ============================================================
+PLUGIN = {
+    "name": "新建料号",
+    "id": "new-job",
+    "version": "1.0.0",
+    "author": "PengShiQiang",
+    "description": "输入料号一键建号：查重 → 建 JOB → 建 step orig → 设 group → 保存 → 复查，"
+                   "再按设置在本机建 JOB 文件夹，成功后可直接导入原稿。",
+    "tags": ["新建", "料号", "JOB", "流程"],
+    "homepage": "https://github.com/PengShiQiang/genscript-plugins",
+    "run": "ui",
+    "entry": "__init__.py",
+    "requires": [],
+}
+
+
+# ============================================================
 # 设置（商店「已安装 → 设置」按这份声明画控件）
 # ============================================================
 SETTINGS = {

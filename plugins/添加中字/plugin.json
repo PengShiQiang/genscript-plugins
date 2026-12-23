@@ -1,0 +1,58 @@
+{
+  "name": "添加中字",
+  "id": "cn-outline-text",
+  "version": "1.7.0",
+  "author": "PengShiQiang",
+  "description": "在 Genesis 里添加中字，不依赖字体库。",
+  "tags": [
+    "文字",
+    "中字"
+  ],
+  "run": "ui",
+  "entry": "cn_outline_text.cp38-win_amd64.pyd",
+  "icon": "icon.png",
+  "settings": {
+    "title": "添加中字设置",
+    "fields": [
+      {
+        "key": "font",
+        "label": "默认字体",
+        "type": "text",
+        "default": "Microsoft YaHei",
+        "help": "写系统里的字体名，例如 SimSun / SimHei"
+      },
+      {
+        "key": "x_um",
+        "label": "默认字宽 (µm)",
+        "type": "float",
+        "default": 2000,
+        "min": 200,
+        "max": 200000,
+        "help": "单个字的字面宽，单位微米，跟 Genesis 文字对话框的 X Size 一致"
+      },
+      {
+        "key": "y_um",
+        "label": "默认字高 (µm)",
+        "type": "float",
+        "default": 2000,
+        "min": 200,
+        "max": 200000,
+        "help": "单个字的字面高，单位微米，跟 Genesis 文字对话框的 Y Size 一致"
+      },
+      {
+        "key": "bold",
+        "label": "默认加粗",
+        "type": "bool",
+        "default": false,
+        "help": "勾上就用字体自带的粗体字形，笔画本身变粗（跟画线的线宽不是一回事）"
+      },
+      {
+        "key": "outline",
+        "label": "默认轮廓字",
+        "type": "bool",
+        "default": false,
+        "help": "勾上只画空心轮廓线，不做填铜，直接画到目标层（不建临时层、不 cut）。不勾就是铜皮：每个笔画直接加成面再合成一个轮廓面"
+      }
+    ]
+  }
+}

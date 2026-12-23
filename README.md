@@ -9,16 +9,23 @@
 装好的插件在「已安装」页管理：运行 / 重新安装 / 设置 / 详情 / 卸载。
 按钮不在这里加 —— 脚本面板上右键分组标题，才有「从插件商店添加按钮…」。
 
+## 本仓库只放发布件
+
+这里每个插件都是可直接分发的形态（「添加中字」= Cython 编译出来的 `.pyd`），**不含 `.py` 源码**。
+插件源码在另一个仓库 **PengShiQiang/genscript-plugins-src**，改完源码在那里提交，再用
+`_tools\cy_plugin.py` 编出 `.pyd` 放到本仓库 `plugins/` 下发布。
+
 ## 一个文件夹一个插件
 
-每个插件一个文件夹。日常是**一种形态**（源码、加密件、exe 三选一），**三种也可以同时放在一个文件夹里**，
+每个插件一个文件夹。日常是**一种形态**（源码、加密件、编译件、exe 四选一），**四种也可以同时放在一个文件夹里**，
 谁当入口由 `plugin.json` 的 `entry` 决定；没写 `entry` 就按下面顺序取第一个存在的：
 
 ```
 1. plugin.json 的 entry（写什么跑什么）
 2. __init__.gsp      加密优先于明文：共存时默认跑发布形态
 3. __init__.py       目录源码
-4. 目录里唯一的 .exe
+4. __init__.pyd      编译件
+5. 目录里唯一的 .exe
 ```
 
 ```
@@ -34,7 +41,15 @@ plugins/
 ```
 
 加密形态把 `__init__.py` 换成 `__init__.gsp`（调试台「插件加密…」生成），
+编译形态交给 Cython 编成机器码 `.pyd`（`entry` 写那个 pyd 文件名，目录里不留 `.py`），
 打包形态放 `main.exe` 并在 `entry` 里写它。
+
+### 加密件与编译件怎么选
+
+| 形态 | 生成 | 别人拿到手 | 代价 |
+| --- | --- | --- | --- |
+| 加密 `.gsp` | 调试台「插件加密…」，或 `_tools\pack_plugin_copy.py` | 字节码加密，`load_code()` 就是现成解密器，反编译能还原出近似源码 | 只绑 Python 3.8 字节码 |
+| 编译 `.pyd` | `python _tools\cy_plugin.py <源码目录> <输出目录> --name=显示名` | 机器码，反编译只到汇编，看不到函数与常量结构 | 绑 CPython 3.8 Windows x64，编一次只能这一套环境跑 |
 
 ## plugin.json 字段
 
@@ -71,7 +86,7 @@ RUN = "ui"
 ```
 
 - 优先级：`plugin.json` 的 `run` → 源码 `RUN` → 都不写按老规矩自动判定（有 `build_ui` 就建窗口）；
-- 加密 `.gsp` 读不到源码，只能写 `plugin.json`；**exe 插件可以写 `plugin.py` 描述文件**（见下节）；
+- 加密 `.gsp`、编译 `.pyd` 读不到源码，只能写 `plugin.json`；**exe 插件可以写 `plugin.py` 描述文件**（见下节）；
 - 宽松识别：`window`/`gui` = `ui`，`log`/`cli`/`background` = `console`，`quiet`/`batch` = `silent`，中文「窗口/后台/静默」也认；
 - 商店卡片和详情页会显示「运行:窗口」这类标记，启动日志里也会打一行。
 
@@ -126,12 +141,13 @@ SETTINGS = {
 
 支持的类型：`text` / `password` / `multiline` / `int` / `float` / `bool` / `choice` / `dir` / `file`。
 
-三种形态把声明放哪儿：
+四种形态把声明放哪儿：
 
 | 形态 | 放哪儿 | 说明 |
 | --- | --- | --- |
 | 源码 `__init__.py` | 顶层 `SETTINGS = {...}` | 热加载，改完点「重新读取」立刻生效 |
 | 加密 `__init__.gsp` | 加密时自动写进文件头的明文段 | 调试台「插件加密…」会自动带上 `SETTINGS` |
+| 编译 `xxx.pyd` | `plugin.json` 的 `"settings"` | 机器码读不出声明，只能写清单 |
 | 打包 `main.exe` | 同目录 `plugin.py` 的 `SETTINGS`，或 `plugin.json` 的 `"settings"` | 描述文件优先；主程序只静态读，不执行 |
 
 优先级：**源码 `SETTINGS` / 描述文件 `plugin.py` 的 `SETTINGS` > `plugin.json` 的 `settings`**。
@@ -183,7 +199,7 @@ def on_action(ctx, key, values):        # values = 设置页上当前填的值�
 | `danger` | `True` 按钮变红，给删东西用 |
 
 - 读、写、改名、移动、建目录、删文件都能干，`cwd` 就是插件目录；
-- **三种形态都支持**：源码与加密 `.gsp` 走 `--action`（同一个子进程，加密的先内存解密）；
+- **四种形态都支持**：源码、加密 `.gsp` 与编译 `.pyd` 走 `--action`（同一个子进程，加密的先内存解密）；
   exe 形态由 `main.exe` 自己判断 `--action`，声明写在 `plugin.json` 的 `settings.actions`；
 - 输出逐行进设置页那个只读框，抛异常显示 `[ERROR] 操作执行失败: ...`，插件崩了不影响主程序。
 
