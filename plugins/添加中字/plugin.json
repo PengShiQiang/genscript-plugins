@@ -1,7 +1,7 @@
 {
   "name": "添加中字",
   "id": "cn-outline-text",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "author": "PengShiQiang",
   "description": "在 Genesis 里添加中字，不依赖字体库。",
   "tags": [
